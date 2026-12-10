@@ -1,0 +1,36 @@
+- id: BOQ-001
+  title: Quantity times rate equals amount
+  category: boq
+  status: active
+  severity: Major
+  applies_to: boq_item
+  logic: line_arithmetic
+  params:
+    tolerance_pct: 0.01
+    tolerance_abs: 1.0
+  reference:
+    type: internal_check
+    citation: "BOQ line-item arithmetic consistency"
+  message_template: >
+    BOQ item {item_code}: quantity ({quantity}) x rate ({rate}) = {computed_amount},
+    which differs from stated amount ({stated_amount}).
+  suggested_action: Recalculate and correct the line-item amount in the BOQ.
+  version: 1
+  owner: team
+
+- id: BOQ-004
+  title: Duplicate BOQ items
+  category: boq
+  status: active
+  severity: Minor
+  applies_to: boq_item
+  logic: duplicate_items
+  params: {}
+  reference:
+    type: internal_check
+    citation: "Duplicate item check in BOQ"
+  message_template: >
+    Duplicate BOQ description and unit ({unit}) found for items {item_a} and {item_b}.
+  suggested_action: Confirm whether both items are distinct or merge/remove the duplicate.
+  version: 1
+  owner: team

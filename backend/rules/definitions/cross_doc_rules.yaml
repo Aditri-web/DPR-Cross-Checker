@@ -1,0 +1,37 @@
+- id: XDC-001
+  title: Asset present in one document missing in another
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: asset_mention
+  logic: asset_presence
+  params:
+    required_doc_types:
+      - technical_schedule
+      - report_chapter
+  reference:
+    type: internal_check
+    citation: "Cross-document asset presence check"
+  message_template: >
+    {asset_type} at {location} appears in {present_doc} but is not found in {missing_doc_type}.
+  suggested_action: Confirm whether the {asset_type} should be included in {missing_doc_type} or removed.
+  version: 1
+  owner: team
+
+- id: XDC-002
+  title: Asset chainage differs beyond tolerance across documents
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: asset_mention
+  logic: asset_chainage_match
+  params:
+    tolerance_m: 50
+  reference:
+    type: internal_check
+    citation: "Cross-document chainage alignment"
+  message_template: >
+    {asset_type} chainage differs between documents: {ch_a} vs {ch_b} (difference {diff_m} m).
+  suggested_action: Reconcile the chainage of {asset_type} across the schedule and report.
+  version: 1
+  owner: team

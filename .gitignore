@@ -1,0 +1,19 @@
+# Sample DPR datasets (hackathon confidentiality - do not commit)
+PATSC Documents-*/
+Plan & Profile & Alignment Data-*/
+Reports-*/
+Typical Cross Sections-*/
+*.pdf
+*.xlsx
+*.xls
+
+# Documentation / markdown files (excluded per user request)
+*.md
+
+# Python / testing / DB artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+.venv/
+venv/

@@ -1,0 +1,70 @@
+- id: SCH-001
+  title: Stated length equals chainage difference
+  category: schedule_integrity
+  status: active
+  severity: Major
+  applies_to: schedule_row
+  logic: length_equals_difference
+  params:
+    tolerance_m: 0
+  reference:
+    type: internal_check
+    citation: "Arithmetic consistency of the schedule"
+  message_template: >
+    Stated length {stated_m} m differs from chainage difference {computed_m} m
+    (from {ch_from} to {ch_to}).
+  suggested_action: Confirm the correct chainages or length and update the schedule.
+  version: 1
+  owner: team
+
+- id: SCH-002
+  title: Schedule rows must be contiguous
+  category: schedule_integrity
+  status: active
+  severity: Major
+  applies_to: schedule_row
+  logic: contiguity
+  params:
+    tolerance_m: 0
+  reference:
+    type: internal_check
+    citation: "Chainage continuity between consecutive schedule rows"
+  message_template: >
+    Chainage {relation} of {diff_m} m between row ending at {prev_to} and next row starting at {curr_from}.
+  suggested_action: Verify and close the chainage gap or overlap between consecutive rows.
+  version: 1
+  owner: team
+
+- id: SCH-005
+  title: One TCS code maps to one description
+  category: schedule_integrity
+  status: active
+  severity: Major
+  applies_to: schedule_row
+  logic: code_description_consistent
+  params: {}
+  reference:
+    type: internal_check
+    citation: "Consistent TCS code-to-description mapping in schedule"
+  message_template: >
+    TCS code {code} has conflicting descriptions: "{desc_a}" vs "{desc_b}".
+  suggested_action: Standardise the description for {code} across all schedule rows.
+  version: 1
+  owner: team
+
+- id: SCH-007
+  title: Chainage From is less than To
+  category: schedule_integrity
+  status: active
+  severity: Major
+  applies_to: schedule_row
+  logic: chainage_valid
+  params: {}
+  reference:
+    type: internal_check
+    citation: "Valid increasing chainage range"
+  message_template: >
+    Row start chainage {ch_from} is not less than end chainage {ch_to}.
+  suggested_action: Correct the start and end chainages for this row.
+  version: 1
+  owner: team
