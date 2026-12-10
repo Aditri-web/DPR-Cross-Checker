@@ -63,13 +63,6 @@ See `docs/architecture.md`, `docs/design.md` and `docs/rules.md` for details.
 ```
 dpr-cross-checker/
   README.md
-  AGENTS.md            # instructions for the AI agent
-  docs/
-    prd.md
-    architecture.md
-    design.md
-    rules.md
-    concept_note.md
   src/
     ingest/            # file typing, page splitting
     extract/           # schedule, drawing, BOQ extractors
