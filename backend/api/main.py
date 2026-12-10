@@ -8,10 +8,13 @@ from datetime import datetime, timezone
 from typing import Any, Literal, Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from backend.engine.runner import run_rules_on_project
 from backend.observations.generator import generate_observations
+from backend.observations.pdf_report import build_project_pdf_report
 from backend.register.db import RegisterDB
 from backend.register.models import OfficerDecision
 from backend.rules.loader import load_rules
@@ -23,6 +26,14 @@ app = FastAPI(
     title="DPR Cross-Checker API",
     description="Chainage-Anchored DPR Cross-Checker backend (NHAI Hackathon 8.0)",
     version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
@@ -106,3 +117,13 @@ def record_decision(observation_id: str, req: DecisionRequest) -> dict[str, Any]
     if req.action in status_map:
         db.update_observation_status(observation_id, status_map[req.action])
     return decision.model_dump()
+
+
+@app.get("/projects/{project_id}/report.pdf")
+def download_pdf_report(project_id: str) -> Response:
+    pdf_bytes = build_project_pdf_report(db, project_id)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{project_id}_audit_report.pdf"'},
+    )
