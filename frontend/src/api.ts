@@ -36,14 +36,17 @@ export async function uploadProjectPdf(
 ): Promise<{
   project_id: string;
   file: string;
+  document_id: string;
+  doc_type: string;
   content_type: string;
   size_bytes: number;
   pages: number;
   schedule_rows_ingested: number;
+  boq_items_ingested: number;
   observation_count: number;
   dropped_count: number;
   message: string;
-  warning?: string;
+  warning?: string | null;
 }> {
   const formData = new FormData();
   formData.append("file", file);
@@ -60,14 +63,17 @@ export async function uploadProjectPdf(
   return (await res.json()) as {
     project_id: string;
     file: string;
+    document_id: string;
+    doc_type: string;
     content_type: string;
     size_bytes: number;
     pages: number;
     schedule_rows_ingested: number;
+    boq_items_ingested: number;
     observation_count: number;
     dropped_count: number;
     message: string;
-    warning?: string;
+    warning?: string | null;
   };
 }
 

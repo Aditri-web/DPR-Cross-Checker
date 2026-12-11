@@ -301,7 +301,7 @@ export default function App() {
               className="btn"
               onClick={openFilePicker}
               disabled={uploading || !backendOnline}
-              title="Upload a DPR schedule PDF"
+              title="Upload a DPR document: TCS schedule, drawings, report or cost estimate"
             >
               {uploading ? (
                 <>
@@ -309,14 +309,14 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <Upload size={14} /> Upload PDF
+                  <Upload size={14} /> Upload Document
                 </>
               )}
             </button>
             <input
               ref={setFileInput}
               type="file"
-              accept=".pdf,application/pdf"
+              accept=".pdf,application/pdf,.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               style={{ display: "none" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];

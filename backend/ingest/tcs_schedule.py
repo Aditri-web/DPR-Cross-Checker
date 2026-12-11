@@ -12,7 +12,7 @@ from backend.engine.runner import run_rules_on_project
 from backend.observations.generator import generate_observations
 from backend.register.chainage import normalise_code, normalise_text, parse_chainage_m
 from backend.register.db import RegisterDB
-from backend.register.models import Document, ScheduleRow, SourceRef
+from backend.register.models import AssetMention, Document, ScheduleRow, SourceRef
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +36,19 @@ def ingest_tcs_schedule(
     pdf_path: str | Path,
     db: RegisterDB,
     project_id: str = "NH-753B",
+    doc_id: str | None = None,
+    name: str | None = None,
 ) -> int:
     """Parse TCS schedule rows from pdf_path into db. Returns number of rows ingested."""
     path = Path(pdf_path)
-    doc_id = f"doc-{path.stem}"
+    doc_id = doc_id or f"doc-{path.stem}"
     pdf = pymupdf.open(str(path))
 
     db.add_document(
         Document(
             id=doc_id,
             project_id=project_id,
-            name=path.name,
+            name=name or path.name,
             type="technical_schedule",
             pages=len(pdf),
             has_text_layer=True,
@@ -84,7 +86,7 @@ def ingest_tcs_schedule(
                 )
                 db.add_schedule_row(
                     ScheduleRow(
-                        id=f"sr-{serial_no}",
+                        id=f"sr-{doc_id}-{serial_no}",
                         project_id=project_id,
                         serial_no=serial_no,
                         ch_from_raw=ch_from_raw,
@@ -96,6 +98,26 @@ def ingest_tcs_schedule(
                         code_norm=normalise_code(code_raw),
                         description_raw=desc_raw,
                         description_norm=normalise_text(desc_raw)[0],
+                        source_ref_id=ref_id,
+                    )
+                )
+                db.add_asset_mention(
+                    AssetMention(
+                        id=f"am-{doc_id}-p{page_idx}-r{serial_no}",
+                        project_id=project_id,
+                        asset_id=normalise_code(code_raw),
+                        document_id=doc_id,
+                        type="tcs_section",
+                        ch_start_m=parse_chainage_m(ch_from_raw),
+                        ch_end_m=parse_chainage_m(ch_to_raw),
+                        attributes_json={
+                            "doc_kind": "technical_schedule",
+                            "page": page_idx,
+                            "row": serial_no,
+                            "length_m": length_m,
+                            "has_chainage": True,
+                            "description": desc_raw,
+                        },
                         source_ref_id=ref_id,
                     )
                 )

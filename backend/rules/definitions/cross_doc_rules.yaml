@@ -8,13 +8,16 @@
   params:
     required_doc_types:
       - technical_schedule
+      - drawing
       - report_chapter
+      - boq
   reference:
     type: internal_check
     citation: "Cross-document asset presence check"
   message_template: >
-    {asset_type} at {location} appears in {present_doc} but is not found in {missing_doc_type}.
-  suggested_action: Confirm whether the {asset_type} should be included in {missing_doc_type} or removed.
+    {asset_type} {asset_id} at {location} appears in {present_doc} but is not found in the
+    {missing_doc_type} document(s) supplied.
+  suggested_action: Confirm whether {asset_id} should be included in the {missing_doc_type} document or removed.
   version: 1
   owner: team
 
@@ -33,5 +36,80 @@
   message_template: >
     {asset_type} chainage differs between documents: {ch_a} vs {ch_b} (difference {diff_m} m).
   suggested_action: Reconcile the chainage of {asset_type} across the schedule and report.
+  version: 1
+  owner: team
+
+- id: XDC-003
+  title: Total length stated in one document differs from another
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: fact
+  logic: declared_length_mismatch
+  params:
+    tolerance_km: 0.001
+  reference:
+    type: internal_check
+    citation: "Declared project length consistency"
+  message_template: >
+    Stated total length {length_a} km in {doc_a} differs from {length_b} km in {doc_b}
+    (difference {diff_km} km).
+  suggested_action: Confirm which length governs and state it consistently in both documents.
+  version: 1
+  owner: team
+
+- id: XDC-004
+  title: Chainage schedule does not cover the declared project limits
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: asset_mention
+  logic: schedule_coverage
+  params:
+    tolerance_m: 10
+  reference:
+    type: internal_check
+    citation: "Schedule extent versus declared project limits"
+  message_template: >
+    {doc} covers only {covered_m} m of the declared {declared_m} m project length;
+    {missing_m} m is not scheduled ({gaps}).
+  suggested_action: Confirm whether the document covers a partial stretch and supply the schedule for the remainder.
+  version: 1
+  owner: team
+
+- id: XDC-005
+  title: Same TCS code has a different total length in two sources
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: asset_mention
+  logic: code_length_mismatch
+  params:
+    tolerance_m: 5
+  reference:
+    type: internal_check
+    citation: "Per-code length consistency across documents and sheets"
+  message_template: >
+    {code} totals {length_a} m in {source_a} but {length_b} m in {source_b}
+    (difference {diff_m} m).
+  suggested_action: Correct the {code} length in one of the two sources so they agree.
+  version: 1
+  owner: team
+
+- id: XDC-006
+  title: Drawing title contradicts the schedule description of the same TCS
+  category: cross_document
+  status: active
+  severity: Major
+  applies_to: asset_mention
+  logic: description_vs_title
+  params: {}
+  reference:
+    type: internal_check
+    citation: "Schedule description and drawing title for the same TCS code"
+  message_template: >
+    The drawing title for {code} reads "{title}", but the schedule describes it as
+    "{description}"; they differ on {aspects}.
+  suggested_action: Confirm which description of {code} governs and correct the drawing title or the schedule entry.
   version: 1
   owner: team

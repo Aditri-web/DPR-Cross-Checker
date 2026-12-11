@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +30,29 @@ class RegisterDB:
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self._lock = threading.Lock()
+        self._tx_depth = 0
         self._init_schema()
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Batch many writes into one commit.
+
+        Ingestion inserts thousands of rows; committing each one individually is
+        dominated by fsync rather than by work. Nested use is safe.
+        """
+        self._tx_depth += 1
+        try:
+            yield
+        finally:
+            self._tx_depth -= 1
+            if self._tx_depth == 0:
+                with self._lock:
+                    self.conn.commit()
+
+    def _commit(self) -> None:
+        """Commit unless a surrounding transaction will commit later."""
+        if self._tx_depth == 0:
+            self.conn.commit()
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -152,7 +176,7 @@ class RegisterDB:
             );
             """
             )
-            self.conn.commit()
+            self._commit()
 
     def close(self) -> None:
         with self._lock:
@@ -177,7 +201,7 @@ class RegisterDB:
                     int(doc.has_text_layer),
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_source_ref(self, ref: SourceRef) -> None:
         with self._lock:
@@ -194,7 +218,7 @@ class RegisterDB:
                     json.dumps(ref.bbox) if ref.bbox else None,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_schedule_row(self, row: ScheduleRow) -> None:
         with self._lock:
@@ -224,7 +248,7 @@ class RegisterDB:
                     row.confidence,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_asset(self, asset: Asset) -> None:
         with self._lock:
@@ -243,7 +267,7 @@ class RegisterDB:
                     int(asset.canonical),
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_asset_mention(self, mention: AssetMention) -> None:
         with self._lock:
@@ -267,7 +291,7 @@ class RegisterDB:
                     mention.confidence,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_boq_item(self, item: BoqItem) -> None:
         with self._lock:
@@ -296,7 +320,7 @@ class RegisterDB:
                     item.confidence,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_fact(self, fact: Fact) -> None:
         with self._lock:
@@ -315,7 +339,7 @@ class RegisterDB:
                     fact.confidence,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def add_decision(self, decision: OfficerDecision) -> None:
         with self._lock:
@@ -339,7 +363,7 @@ class RegisterDB:
                     decision.timestamp,
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     # --- Query helpers ---
 
@@ -377,6 +401,27 @@ class RegisterDB:
             table_ref=row["table_ref"],
             bbox=json.loads(row["bbox_json"]) if row["bbox_json"] else None,
         )
+
+    def get_source_refs(self, project_id: str) -> dict[str, SourceRef]:
+        """All source references belonging to a project's documents, keyed by id."""
+        rows = self.conn.execute(
+            """
+            SELECT sr.* FROM source_refs sr
+            JOIN documents d ON d.id = sr.document_id
+            WHERE d.project_id = ?
+            """,
+            (project_id,),
+        ).fetchall()
+        return {
+            r["id"]: SourceRef(
+                id=r["id"],
+                document_id=r["document_id"],
+                page=r["page"],
+                table_ref=r["table_ref"],
+                bbox=json.loads(r["bbox_json"]) if r["bbox_json"] else None,
+            )
+            for r in rows
+        }
 
     def get_documents(self, project_id: str) -> list[Document]:
         rows = self.conn.execute(
@@ -473,7 +518,7 @@ class RegisterDB:
                     obs["label"],
                 ),
             )
-            self.conn.commit()
+            self._commit()
 
     def get_observations(
         self,
@@ -501,4 +546,4 @@ class RegisterDB:
             self.conn.execute(
                 "UPDATE observations SET status = ? WHERE id = ?", (status, obs_id)
             )
-            self.conn.commit()
+            self._commit()

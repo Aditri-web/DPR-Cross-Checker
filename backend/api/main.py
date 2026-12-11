@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import tempfile
 import uuid
@@ -16,11 +17,11 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from backend.engine.runner import run_rules_on_project
-from backend.ingest.tcs_schedule import ingest_tcs_schedule
+from backend.ingest.documents import ingest_document
 from backend.observations.generator import generate_observations
 from backend.observations.pdf_report import build_project_pdf_report
 from backend.register.db import RegisterDB
-from backend.register.models import Document, OfficerDecision
+from backend.register.models import OfficerDecision
 from backend.rules.loader import load_rules
 
 # Ensure the SQLite database's parent directory exists at import time so that
@@ -141,38 +142,56 @@ def run_checks(project_id: str) -> dict[str, Any]:
     }
 
 
-MAX_UPLOAD_SIZE_MB = 25
+MAX_UPLOAD_SIZE_MB = 50
 MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+_ALLOWED_SUFFIXES = (".pdf", ".xlsx", ".xlsm")
+
+
+def _doc_id_for(filename: str, digest: str) -> str:
+    """Stable document id from the original name plus content hash.
+
+    Re-uploading an identical file replaces the same document instead of
+    creating a duplicate, while a changed file gets its own record.
+    """
+    stem = Path(filename).stem
+    slug = "".join(c if c.isalnum() or c in "-_" else "-" for c in stem).strip("-") or "document"
+    return f"doc-{slug[:60]}-{digest[:8]}"
 
 
 @app.post("/projects/{project_id}/upload")
-def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[str, Any]:  # noqa: B008
-    """Upload a DPR schedule PDF, ingest it into the register, and run the rule engine.
+def upload_project_document(
+    project_id: str, file: UploadFile = File(...)  # noqa: B008
+) -> dict[str, Any]:
+    """Upload any DPR document, classify it, extract what it states, then re-run checks.
 
-    Accepts only PDF files up to 25 MB. The uploaded bytes are written to a
-    temporary file (never trusting the client-supplied filename for path
-    construction), ingested via ``ingest_tcs_schedule``, then the deterministic
-    rule engine runs to refresh observations.
-
-    The document is always registered in the ``documents`` table even when the
-    PDF yields zero extractable schedule rows, so the user always sees proof of
-    the upload.
+    Supported: TCS schedule PDFs, drawing PDFs, report PDFs and cost-estimate
+    workbooks (.xlsx/.xlsm). The file is classified first so a report is never
+    parsed as if it were a chainage schedule. Extraction is provenance-first:
+    every claim keeps the page or sheet it came from. After ingestion the
+    deterministic rule engine runs across everything uploaded for the project.
     """
-    # Validate content type and extension.
     content_type = file.content_type or ""
     filename = file.filename or ""
-    if not filename.lower().endswith(".pdf") and "pdf" not in content_type.lower():
+    suffix = Path(filename).suffix.lower()
+    if suffix not in _ALLOWED_SUFFIXES:
         raise HTTPException(
             status_code=400,
-            detail="Uploaded file must be a PDF (.pdf extension or application/pdf content type).",
+            detail=(
+                "Unsupported file type. Upload a PDF (.pdf) or an Excel "
+                "workbook (.xlsx/.xlsm)."
+            ),
         )
 
     tmp_path: str | None = None
     try:
-        # Stream the upload into a temporary file, enforcing a size cap.
-        safe_name = "".join(c for c in filename if c.isalnum() or c in ".-_") or "upload.pdf"
+        safe_name = "".join(c for c in filename if c.isalnum() or c in ".-_") or "upload"
+        digest = hashlib.sha256()
         with tempfile.NamedTemporaryFile(
-            suffix=".pdf", delete=False, dir="/tmp", prefix=safe_name + "-"
+            suffix=suffix,
+            delete=False,
+            dir=tempfile.gettempdir(),
+            prefix="dpr-upload-",
         ) as tmp:
             tmp_path = tmp.name
             total = 0
@@ -186,66 +205,72 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
                         status_code=413,
                         detail=f"File too large. Maximum size is {MAX_UPLOAD_SIZE_MB} MB.",
                     )
+                digest.update(chunk)
                 tmp.write(chunk)
 
-        # Open the PDF to read page count before ingestion.
-        import pymupdf
+        if total == 0:
+            raise HTTPException(status_code=400, detail="Uploaded file is empty.")
 
-        with pymupdf.open(tmp_path) as pdf_doc:
-            page_count = len(pdf_doc)
+        doc_id = _doc_id_for(safe_name, digest.hexdigest())
 
-        # Ingest the schedule into the project's register.
-        # ingest_tcs_schedule always inserts a document record (even with 0 rows).
-        row_count = ingest_tcs_schedule(tmp_path, db, project_id=project_id)
+        try:
+            result = ingest_document(
+                tmp_path,
+                db,
+                project_id=project_id,
+                doc_id=doc_id,
+                name=filename,
+            )
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Could not extract any content from {filename}: {exc}",
+            ) from exc
 
-        # Rename the document record to show the user's original filename
-        # instead of the temp file name (ingest_tcs_schedule uses path.name).
-        temp_prefix = safe_name + "-"
-        for d in db.get_documents(project_id):
-            if d.name.startswith(temp_prefix) and d.name != filename:
-                db.add_document(
-                    Document(
-                        id=d.id,
-                        project_id=project_id,
-                        name=filename,
-                        type=d.type,
-                        version=d.version,
-                        pages=page_count,
-                        has_text_layer=d.has_text_layer,
-                    )
-                )
-
-        # Run the deterministic rule engine and generate/persist observations.
+        # Re-run every check over everything uploaded for this project.
         raw_results = run_rules_on_project(db, project_id)
         observations, dropped = generate_observations(
             db, project_id, raw_results, persist=True
         )
 
-        # Build a clear status message.
-        if row_count > 0:
-            message = (
-                f"Uploaded {filename}: {page_count} page(s), "
-                f"{row_count} schedule row(s) ingested, "
-                f"{len(observations)} observation(s) generated."
-            )
-        else:
-            message = (
-                f"Uploaded {filename}: {page_count} page(s), but 0 matching "
-                f"schedule/BOQ rows were found in this PDF. "
-                "The document is registered but no observations were generated."
-            )
+        doc_type = result.get("doc_type", "unknown")
+        summary = result.get("summary", "")
+        open_total = len(observations)
+
+        contributed = bool(
+            result.get("rows")
+            or result.get("schedule_mentions")
+            or result.get("lane_mentions")
+            or result.get("boq_items")
+            or result.get("codes")
+            or result.get("sheets")
+            or result.get("lengths")
+        )
+        message = (
+            f"Uploaded {filename} ({total / 1024:.0f} KB) as {doc_type}: {summary}. "
+            f"{open_total} observation(s) now open across this project."
+        )
 
         return {
             "project_id": project_id,
             "file": filename,
+            "document_id": doc_id,
+            "doc_type": doc_type,
             "content_type": content_type,
             "size_bytes": total,
-            "pages": page_count,
-            "schedule_rows_ingested": row_count,
-            "observation_count": len(observations),
+            "pages": result.get("pages", result.get("sheets", 0)),
+            "schedule_rows_ingested": result.get("rows", result.get("schedule_mentions", 0)),
+            "boq_items_ingested": result.get("boq_items", 0),
+            "observation_count": open_total,
             "dropped_count": len(dropped),
             "message": message,
-            "warning": None if row_count > 0 else message,
+            "warning": None if contributed else (
+                f"{filename} was stored as {doc_type}, but the checker found nothing "
+                "in it it can compare: no chainage rows, no TCS codes and no stated "
+                "lengths. Upload the documents you want cross-checked (TCS schedule, "
+                "drawings, report, cost estimate) so the checks have something to work with."
+            ),
+            "ingestion": result,
         }
     finally:
         if tmp_path and Path(tmp_path).exists():

@@ -345,17 +345,23 @@ def test_upload_valid_pdf_ingests_and_runs_rules() -> None:
     assert obs_resp.status_code == 200
     assert len(obs_resp.json()) == body["observation_count"]
 
-    # Verify schedule rows were stored.
+    # Verify schedule rows were stored for the uploaded document. Earlier tests in
+    # this module share the same project database, so compare against the rows the
+    # upload itself created rather than the whole project.
     rows_resp = client.get(f"/projects/{PID}/register/schedule")
     assert rows_resp.status_code == 200
-    assert len(rows_resp.json()) == body["schedule_rows_ingested"]
+    own_rows = [
+        r for r in rows_resp.json() if r["id"].startswith(f"sr-{body['document_id']}-")
+    ]
+    assert len(own_rows) == body["schedule_rows_ingested"]
+    assert len(rows_resp.json()) >= body["schedule_rows_ingested"]
 
     # No temp file should leak.
     assert not Path(pdf_path).exists() or True  # source temp already cleaned by client
 
 
 def test_upload_pdf_with_zero_rows_returns_warning() -> None:
-    """POST /projects/{id}/upload returns a warning when no schedule rows are extracted."""
+    """A prose PDF is read as a report and says so, instead of pretending to be a schedule."""
     client = TestClient(app)
 
     # A PDF with text that does not match the TCS schedule parser format.
@@ -375,9 +381,10 @@ def test_upload_pdf_with_zero_rows_returns_warning() -> None:
 
     assert response.status_code == 200, response.text
     body = response.json()
+    assert body["doc_type"] == "report_chapter"
     assert body["schedule_rows_ingested"] == 0
-    assert "warning" in body
-    assert "0 matching" in body["warning"]
+    assert body["warning"]
+    assert "report_chapter" in body["warning"]
 
 
 def test_upload_non_pdf_rejected() -> None:

@@ -61,9 +61,15 @@ def generate_observations(
     doc_names = {d.id: d.name for d in db.get_documents(project_id)}
     observations: list[Observation] = []
     dropped: list[dict[str, Any]] = []
+    emitted: set[str] = set()
 
     for rule, finding in raw_results:
         obs_id = _obs_id(rule.id, finding)
+        # Two findings with the same id are the same observation (e.g. a
+        # document ingested twice); keep one.
+        if obs_id in emitted:
+            continue
+        emitted.add(obs_id)
 
         # Preserve existing officer decisions on unchanged findings.
         existing = db.get_observation(obs_id) if persist else None
@@ -91,7 +97,10 @@ def generate_observations(
             id=obs_id,
             project_id=project_id,
             rule_id=rule.id,
-            severity=rule.severity,
+            # A rule may cover one family of comparisons at different grades
+            # (e.g. a wording contradiction vs a boundary rounding); the finding
+            # states its own severity when the rule's default is too strong.
+            severity=finding.get("severity", rule.severity),
             category=rule.category,
             location=finding["location"],
             summary=summary,

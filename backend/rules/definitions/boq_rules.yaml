@@ -34,3 +34,21 @@
   suggested_action: Confirm whether both items are distinct or merge/remove the duplicate.
   version: 1
   owner: team
+
+- id: BOQ-005
+  title: Cost workbook sheets contain spreadsheet error values
+  category: boq
+  status: active
+  severity: Major
+  applies_to: fact
+  logic: boq_error_cells
+  params: {}
+  reference:
+    type: internal_check
+    citation: "Spreadsheet error values in a submitted cost estimate"
+  message_template: >
+    The cost estimate contains {count} spreadsheet error cell(s) across the
+    sheets listed under location (first: {sample}).
+  suggested_action: Resolve the broken formulas in the affected sheets and re-issue the cost estimate.
+  version: 1
+  owner: team

@@ -22,6 +22,8 @@ def run_rules_on_project(
     schedule_rows = db.get_schedule_rows(project_id)
     boq_items = db.get_boq_items(project_id)
     asset_mentions = db.get_asset_mentions(project_id)
+    facts = db.get_facts(project_id)
+    source_refs = db.get_source_refs(project_id)
     documents = {d.id: d for d in db.get_documents(project_id)}
 
     results: list[tuple[Rule, dict[str, Any]]] = []
@@ -35,6 +37,8 @@ def run_rules_on_project(
             rows=schedule_rows,
             boq_items=boq_items,
             asset_mentions=asset_mentions,
+            facts=facts,
+            source_refs=source_refs,
             documents=documents,
             rule=rule,
         )
