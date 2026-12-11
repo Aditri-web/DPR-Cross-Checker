@@ -334,13 +334,50 @@ def test_upload_valid_pdf_ingests_and_runs_rules() -> None:
     assert body["schedule_rows_ingested"] >= 1
     assert body["observation_count"] >= 0
 
+    # Verify documents reflect the uploaded file.
+    docs_resp = client.get(f"/projects/{PID}/documents")
+    assert docs_resp.status_code == 200
+    doc_names = [d["name"] for d in docs_resp.json()]
+    assert "schedule.pdf" in doc_names
+
     # Verify observations were persisted and can be listed.
     obs_resp = client.get(f"/projects/{PID}/observations")
     assert obs_resp.status_code == 200
     assert len(obs_resp.json()) == body["observation_count"]
 
+    # Verify schedule rows were stored.
+    rows_resp = client.get(f"/projects/{PID}/register/schedule")
+    assert rows_resp.status_code == 200
+    assert len(rows_resp.json()) == body["schedule_rows_ingested"]
+
     # No temp file should leak.
     assert not Path(pdf_path).exists() or True  # source temp already cleaned by client
+
+
+def test_upload_pdf_with_zero_rows_returns_warning() -> None:
+    """POST /projects/{id}/upload returns a warning when no schedule rows are extracted."""
+    client = TestClient(app)
+
+    # A PDF with text that does not match the TCS schedule parser format.
+    tmpdir = Path(tempfile.mkdtemp())
+    pdf_path = tmpdir / "nonschedule.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "This is just a regular report page with no schedule data.")
+    doc.save(str(pdf_path))
+    doc.close()
+
+    with open(pdf_path, "rb") as f:
+        response = client.post(
+            f"/projects/{PID}/upload",
+            files={"file": ("nonschedule.pdf", f, "application/pdf")},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["schedule_rows_ingested"] == 0
+    assert "warning" in body
+    assert "No schedule rows" in body["warning"]
 
 
 def test_upload_non_pdf_rejected() -> None:

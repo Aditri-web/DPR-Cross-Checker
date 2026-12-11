@@ -41,6 +41,7 @@ export async function uploadProjectPdf(
   schedule_rows_ingested: number;
   observation_count: number;
   dropped_count: number;
+  warning?: string;
 }> {
   const formData = new FormData();
   formData.append("file", file);

@@ -20,7 +20,7 @@ from backend.ingest.tcs_schedule import ingest_tcs_schedule
 from backend.observations.generator import generate_observations
 from backend.observations.pdf_report import build_project_pdf_report
 from backend.register.db import RegisterDB
-from backend.register.models import OfficerDecision
+from backend.register.models import Document, OfficerDecision
 from backend.rules.loader import load_rules
 
 # Ensure the SQLite database's parent directory exists at import time so that
@@ -151,7 +151,10 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
     tmp_path: str | None = None
     try:
         # Stream the upload into a temporary file, enforcing a size cap.
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False, dir="/tmp") as tmp:
+        # Use the original filename (sanitized) so the document record shows
+        # the user's file name rather than a random temp name.
+        safe_name = "".join(c for c in filename if c.isalnum() or c in ".-_") or "upload.pdf"
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False, dir="/tmp", prefix=safe_name + "-") as tmp:
             tmp_path = tmp.name
             total = 0
             while True:
@@ -169,11 +172,36 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
         # Ingest the schedule into the project's register.
         row_count = ingest_tcs_schedule(tmp_path, db, project_id=project_id)
 
+        # Fix the document name to show the user's original filename instead
+        # of the temp file name (ingest_tcs_schedule uses path.name).
+        temp_prefix = safe_name + "-"
+        for d in db.get_documents(project_id):
+            if d.name.startswith(temp_prefix):
+                db.add_document(
+                    Document(
+                        id=d.id,
+                        project_id=project_id,
+                        name=filename,
+                        type=d.type,
+                        version=d.version,
+                        pages=d.pages,
+                        has_text_layer=d.has_text_layer,
+                    )
+                )
+
         # Run the deterministic rule engine and generate/persist observations.
         raw_results = run_rules_on_project(db, project_id)
         observations, dropped = generate_observations(
             db, project_id, raw_results, persist=True
         )
+
+        warning: str | None = None
+        if row_count == 0:
+            warning = (
+                "No schedule rows were extracted from the PDF. "
+                "The file may not match the TCS schedule format "
+                "(expected lines: serial_no, chainage_from, chainage_to, length, code, description)."
+            )
 
         return {
             "project_id": project_id,
@@ -183,6 +211,7 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
             "schedule_rows_ingested": row_count,
             "observation_count": len(observations),
             "dropped_count": len(dropped),
+            **({"warning": warning} if warning else {}),
         }
     finally:
         if tmp_path and Path(tmp_path).exists():

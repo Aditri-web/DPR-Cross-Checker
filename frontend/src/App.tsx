@@ -154,7 +154,9 @@ export default function App() {
     try {
       const result = await uploadProjectPdf(PROJECT_ID, file);
       setUploading(false);
-      setError(null);
+      if (result.warning) {
+        setError(result.warning);
+      }
       await loadAll();
     } catch (err) {
       setUploading(false);
@@ -297,6 +299,8 @@ export default function App() {
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void handleUpload(file);
+                // Reset so re-selecting the same file fires onChange again.
+                e.target.value = "";
               }}
             />
             <button
