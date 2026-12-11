@@ -245,7 +245,7 @@ export default function App() {
             </button>
             <a
               className="btn"
-              href={`http://localhost:8000/projects/${PROJECT_ID}/report.pdf`}
+              href={`/projects/${PROJECT_ID}/report.pdf`}
               download={`${PROJECT_ID}_audit_report.pdf`}
               style={{ textDecoration: "none" }}
             >
