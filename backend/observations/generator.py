@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from backend.observations.schema import EvidenceItem, Observation
@@ -9,7 +10,9 @@ from backend.register.db import RegisterDB
 from backend.rules.loader import Rule
 
 
-def _resolve_evidence(db: RegisterDB, doc_names: dict[str, str], raw_ev: dict[str, Any] | None) -> EvidenceItem | None:
+def _resolve_evidence(
+    db: RegisterDB, doc_names: dict[str, str], raw_ev: dict[str, Any] | None
+) -> EvidenceItem | None:
     if not raw_ev:
         return None
     ref_id = raw_ev.get("source_ref_id")
@@ -27,6 +30,19 @@ def _resolve_evidence(db: RegisterDB, doc_names: dict[str, str], raw_ev: dict[st
     )
 
 
+def _obs_id(rule_id: str, finding: dict[str, Any]) -> str:
+    """Deterministic, content-based observation id.
+
+    Derived from the rule id, location, and both evidence values so that
+    re-running the same checks on unchanged data produces identical ids and
+    lets us carry over existing officer decisions instead of overwriting them.
+    """
+    ev_a = finding.get("evidence_a", {}) or {}
+    ev_b = finding.get("evidence_b", {}) or {}
+    payload = f"{rule_id}|{finding.get('location', '')}|{ev_a.get('value', '')}|{ev_b.get('value', '')}"
+    return f"OBS-{hashlib.sha1(payload.encode()).hexdigest()[:12]}"
+
+
 def generate_observations(
     db: RegisterDB,
     project_id: str,
@@ -36,12 +52,25 @@ def generate_observations(
     """Convert raw rule findings into validated Observations.
 
     Returns (observations, dropped_findings).
+
+    Decision carry-over: when an observation with the same content fingerprint
+    already exists and its status is not ``Open`` (i.e. an officer has already
+    Accepted/Rejected/Edited it), the existing record is preserved unchanged so
+    re-running checks never wipes officer decisions.
     """
     doc_names = {d.id: d.name for d in db.get_documents(project_id)}
     observations: list[Observation] = []
     dropped: list[dict[str, Any]] = []
 
-    for idx, (rule, finding) in enumerate(raw_results, start=1):
+    for rule, finding in raw_results:
+        obs_id = _obs_id(rule.id, finding)
+
+        # Preserve existing officer decisions on unchanged findings.
+        existing = db.get_observation(obs_id) if persist else None
+        if existing is not None and existing.get("status") != "Open":
+            observations.append(Observation(**existing))
+            continue
+
         ev_a = _resolve_evidence(db, doc_names, finding.get("evidence_a"))
         if ev_a is None or not rule.reference.citation:
             dropped.append(
@@ -59,7 +88,7 @@ def generate_observations(
         suggested_action = " ".join(rule.suggested_action.format(**tvars).split())
 
         obs = Observation(
-            id=f"OBS-{idx:04d}",
+            id=obs_id,
             project_id=project_id,
             rule_id=rule.id,
             severity=rule.severity,

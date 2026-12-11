@@ -1,6 +1,6 @@
 import { BoqItem, DocumentItem, Observation, ScheduleRow } from "./types";
 
-const API_BASE = "http://localhost:8000";
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "";
 
 async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, init);

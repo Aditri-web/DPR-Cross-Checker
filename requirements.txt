@@ -1,0 +1,6 @@
+# DPR Cross-Checker — production runtime dependencies (pinned for reproducible builds)
+fastapi==0.138.2
+uvicorn==0.49.0
+pydantic==2.13.4
+PyYAML==6.0.3
+pymupdf==1.28.2

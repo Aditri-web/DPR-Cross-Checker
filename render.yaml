@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: dpr-cross-checker
+    env: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    envVars:
+      - key: DPR_DB_PATH
+        value: /tmp/dpr.db
+      - key: PYTHONPATH
+        value: .

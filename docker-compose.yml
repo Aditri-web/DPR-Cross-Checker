@@ -1,0 +1,18 @@
+services:
+  dpr-cross-checker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DPR_DB_PATH=/data/dpr.db
+      - PORT=8000
+      - CORS_ALLOW_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+    volumes:
+      # Persist SQLite data across container recreations.
+      - dpr_data:/data
+    restart: unless-stopped
+
+volumes:
+  dpr_data:

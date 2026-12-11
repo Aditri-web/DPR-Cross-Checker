@@ -14,14 +14,28 @@ def _seed_sample_db() -> RegisterDB:
     db = RegisterDB(":memory:")
     pid = "proj-1"
     db.add_document(
-        Document(id="doc-sch", project_id=pid, name="TCS_Schedule.pdf", type="technical_schedule", pages=5)
+        Document(
+            id="doc-sch",
+            project_id=pid,
+            name="TCS_Schedule.pdf",
+            type="technical_schedule",
+            pages=5,
+        )
     )
     db.add_document(
         Document(id="doc-boq", project_id=pid, name="BOQ.pdf", type="boq", pages=10)
     )
-    db.add_source_ref(SourceRef(id="ref-1", document_id="doc-sch", page=1, table_ref="Table 1, Row 1"))
-    db.add_source_ref(SourceRef(id="ref-2", document_id="doc-sch", page=1, table_ref="Table 1, Row 2"))
-    db.add_source_ref(SourceRef(id="ref-boq-1", document_id="doc-boq", page=2, table_ref="BOQ Sec 1, Item 1"))
+    db.add_source_ref(
+        SourceRef(id="ref-1", document_id="doc-sch", page=1, table_ref="Table 1, Row 1")
+    )
+    db.add_source_ref(
+        SourceRef(id="ref-2", document_id="doc-sch", page=1, table_ref="Table 1, Row 2")
+    )
+    db.add_source_ref(
+        SourceRef(
+            id="ref-boq-1", document_id="doc-boq", page=2, table_ref="BOQ Sec 1, Item 1"
+        )
+    )
 
     # Row 1: 120+000 to 120+500, stated length 400 (error: should be 500 -> SCH-001)
     db.add_schedule_row(
@@ -81,7 +95,9 @@ def _seed_sample_db() -> RegisterDB:
 def test_rule_engine_and_observations() -> None:
     db = _seed_sample_db()
     raw_results = run_rules_on_project(db, "proj-1")
-    observations, dropped = generate_observations(db, "proj-1", raw_results, persist=True)
+    observations, dropped = generate_observations(
+        db, "proj-1", raw_results, persist=True
+    )
 
     assert len(dropped) == 0
     rule_ids = {o.rule_id for o in observations}

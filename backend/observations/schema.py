@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -11,7 +12,7 @@ class EvidenceItem(BaseModel):
     page: int
     table_ref: str
     value: str
-    bbox: Optional[list[float]] = None
+    bbox: list[float] | None = None
 
 
 class Observation(BaseModel):
@@ -23,7 +24,7 @@ class Observation(BaseModel):
     location: str
     summary: str
     evidence_a: EvidenceItem
-    evidence_b: Optional[EvidenceItem] = None
+    evidence_b: EvidenceItem | None = None
     requirement: dict[str, str]
     suggested_action: str
     confidence: Literal["High", "Medium", "Low"]

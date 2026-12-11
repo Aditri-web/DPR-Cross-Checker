@@ -163,7 +163,35 @@ Fill in from the real run. Do not publish numbers that were not measured.
 | Technical documentation | `docs/architecture.md`, `docs/design.md`, `docs/rules.md`, section 10 above |
 | Source code | this repository |
 
-## 14. Licence and acknowledgements
+## 14. Deployment (Render free tier)
+
+The app is configured as a single Docker container that serves both the FastAPI backend and the built React frontend.
+
+### Render Blueprint
+A `render.yaml` at the repo root defines a free Docker web service:
+
+- `plan: free`
+- `healthCheckPath: /health`
+- Env vars: `DPR_DB_PATH=/tmp/dpr.db`, `PYTHONPATH=.`
+
+### Deploy steps
+
+1. Push this repository to GitHub.
+2. In the Render dashboard, click **"New +"** → **"Blueprint"**, connect your GitHub repo, and select `render.yaml`.
+3. Render builds the Docker image (Node stage builds the React frontend; Python stage serves it) and deploys.
+4. Verify:
+   ```bash
+   curl https://<your-service>.onrender.com/health
+   # → {"status":"ok"}
+   curl https://<your-service>.onrender.com/
+   # → serves the React SPA
+   ```
+
+### Free-tier limitation
+
+On Render's free tier the filesystem is ephemeral and the service spins down after inactivity. `DPR_DB_PATH=/tmp/dpr.db` therefore resets on every container spin-down/redeploy — SQLite observations and officer decisions do **not** persist across deploys. For persistent storage, upgrade to a paid Render plan with a persistent disk, or accept that data is ephemeral on the free tier.
+
+## 15. Licence and acknowledgements
 
 Licence: `<choose, or "All rights reserved for the hackathon submission">`
 

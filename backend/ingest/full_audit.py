@@ -44,7 +44,9 @@ def inventory_files() -> list[dict]:
             if f.suffix.lower() == ".pdf" and f.stat().st_size < 50 * 1024 * 1024:
                 doc = pymupdf.open(str(f))
                 entry["pages"] = len(doc)
-                sample_text = "".join(doc[i].get_text("text") for i in range(min(3, len(doc))))
+                sample_text = "".join(
+                    doc[i].get_text("text") for i in range(min(3, len(doc)))
+                )
                 entry["has_text_layer"] = len(sample_text.strip()) > 50
             elif f.suffix.lower() == ".pdf":
                 doc = pymupdf.open(str(f))
@@ -82,7 +84,11 @@ def main() -> None:
     raw = run_rules_on_project(db, "NH-753B")
     obs, dropped = generate_observations(db, "NH-753B", raw, persist=True)
 
-    drawing_codes = extract_tcs_codes_from_drawings(tcs_drawings) if tcs_drawings.exists() else set()
+    drawing_codes = (
+        extract_tcs_codes_from_drawings(tcs_drawings)
+        if tcs_drawings.exists()
+        else set()
+    )
     missing_in_drawings = sorted(used_codes - drawing_codes)
     unused_in_schedule = sorted(drawing_codes - used_codes)
 
@@ -106,7 +112,9 @@ def main() -> None:
 
     Path("audit_report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"Inventory: {len(inv)} files")
-    print(f"Schedule: {row_count} rows, {total_len} m ({rows[0].ch_from_raw} to {rows[-1].ch_to_raw})")
+    print(
+        f"Schedule: {row_count} rows, {total_len} m ({rows[0].ch_from_raw} to {rows[-1].ch_to_raw})"
+    )
     print(f"Rule Engine Observations: {len(obs)} (Dropped: {len(dropped)})")
     print(f"TCS codes used in schedule ({len(used_codes)}): {sorted(used_codes)}")
     print(f"TCS codes in drawings text ({len(drawing_codes)}): {sorted(drawing_codes)}")

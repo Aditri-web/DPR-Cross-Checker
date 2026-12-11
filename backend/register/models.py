@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Any, Literal
 
+from pydantic import BaseModel, Field
 
 DocumentType = Literal[
     "technical_schedule",
@@ -31,14 +31,14 @@ class SourceRef(BaseModel):
     document_id: str
     page: int
     table_ref: str = ""
-    bbox: Optional[list[float]] = None
+    bbox: list[float] | None = None
 
 
 class ScheduleRow(BaseModel):
     id: str
     project_id: str
     schedule_type: str = "TCS"
-    serial_no: Optional[int] = None
+    serial_no: int | None = None
     ch_from_raw: str
     ch_to_raw: str
     ch_from_m: int
@@ -65,7 +65,7 @@ class Asset(BaseModel):
 class AssetMention(BaseModel):
     id: str
     project_id: str
-    asset_id: Optional[str] = None
+    asset_id: str | None = None
     document_id: str
     type: str
     ch_start_m: int
@@ -108,8 +108,8 @@ class OfficerDecision(BaseModel):
     action: Literal["accept", "reject", "edit", "comment"]
     reason: str = ""
     comment: str = ""
-    edited_severity: Optional[str] = None
-    edited_summary: Optional[str] = None
-    edited_action: Optional[str] = None
+    edited_severity: str | None = None
+    edited_summary: str | None = None
+    edited_action: str | None = None
     officer: str = "officer"
     timestamp: str

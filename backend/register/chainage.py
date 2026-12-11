@@ -16,7 +16,7 @@ def parse_chainage_m(raw: str) -> int:
     Raises ValueError if the string cannot be parsed.
     """
     if not isinstance(raw, str):
-        raise ValueError(f"Chainage must be a string, got {type(raw).__name__}")
+        raise TypeError(f"Chainage must be a string, got {type(raw).__name__}")
     match = _CHAINAGE_RE.match(raw)
     if not match:
         raise ValueError(f"Unrecognised chainage format: {raw!r}")

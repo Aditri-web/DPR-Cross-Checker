@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from backend.register.chainage import format_chainage
 from backend.register.models import AssetMention, BoqItem, Document, ScheduleRow
@@ -52,9 +53,7 @@ def check_length_equals_difference(
     return findings
 
 
-def check_contiguity(
-    rows: list[ScheduleRow], rule: Rule, **_: Any
-) -> list[RawFinding]:
+def check_contiguity(rows: list[ScheduleRow], rule: Rule, **_: Any) -> list[RawFinding]:
     tol = int(rule.params.get("tolerance_m", 0))
     ordered = sorted(rows, key=lambda r: (r.ch_from_m, r.ch_to_m))
     findings: list[RawFinding] = []
@@ -81,7 +80,9 @@ def check_contiguity(
                         "prev_to": prev_row.ch_to_raw,
                         "curr_from": curr_row.ch_from_raw,
                     },
-                    "confidence": _confidence_from_scores(prev_row.confidence, curr_row.confidence),
+                    "confidence": _confidence_from_scores(
+                        prev_row.confidence, curr_row.confidence
+                    ),
                 }
             )
     return findings
@@ -115,7 +116,9 @@ def check_code_description_consistent(
                             "desc_a": first.description_raw,
                             "desc_b": other.description_raw,
                         },
-                        "confidence": _confidence_from_scores(first.confidence, other.confidence),
+                        "confidence": _confidence_from_scores(
+                            first.confidence, other.confidence
+                        ),
                     }
                 )
                 break
@@ -153,12 +156,16 @@ def check_line_arithmetic(
     boq_items: list[BoqItem], rule: Rule, **_: Any
 ) -> list[RawFinding]:
     tol_abs = float(rule.params.get("tolerance_abs", 1.0))
+    tol_pct = float(rule.params.get("tolerance_pct", 0.0))
     findings: list[RawFinding] = []
     for item in boq_items:
         if item.is_subtotal or item.is_grand_total:
             continue
         computed = round(item.quantity * item.rate, 2)
-        if abs(computed - item.amount) > tol_abs:
+        # Combined absolute + relative tolerance so large amounts aren't
+        # flagged purely because of a fixed absolute threshold.
+        allowed = tol_abs + tol_pct * abs(item.amount)
+        if abs(computed - item.amount) > allowed:
             findings.append(
                 {
                     "location": f"BOQ Item {item.item_code}",
@@ -210,7 +217,9 @@ def check_duplicate_items(
                         "item_a": first.item_code,
                         "item_b": item.item_code,
                     },
-                    "confidence": _confidence_from_scores(first.confidence, item.confidence),
+                    "confidence": _confidence_from_scores(
+                        first.confidence, item.confidence
+                    ),
                 }
             )
         else:
@@ -243,7 +252,11 @@ def check_asset_presence(
         for req_type in required_types:
             if req_type not in present_types:
                 rep = mentions[0]
-                present_doc_name = documents[rep.document_id].name if rep.document_id in documents else rep.document_id
+                present_doc_name = (
+                    documents[rep.document_id].name
+                    if rep.document_id in documents
+                    else rep.document_id
+                )
                 loc = f"Ch {format_chainage(rep.ch_start_m)} to {format_chainage(rep.ch_end_m)}"
                 findings.append(
                     {
@@ -308,7 +321,9 @@ def check_asset_chainage_match(
                             "ch_b": ch_b,
                             "diff_m": max_diff,
                         },
-                        "confidence": _confidence_from_scores(first.confidence, other.confidence),
+                        "confidence": _confidence_from_scores(
+                            first.confidence, other.confidence
+                        ),
                     }
                 )
                 break

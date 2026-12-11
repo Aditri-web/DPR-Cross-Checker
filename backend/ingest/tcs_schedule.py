@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -13,7 +14,22 @@ from backend.register.chainage import normalise_code, normalise_text, parse_chai
 from backend.register.db import RegisterDB
 from backend.register.models import Document, ScheduleRow, SourceRef
 
+logger = logging.getLogger(__name__)
+
 _CHAINAGE_LINE_RE = re.compile(r"^\d+\+\d+(?:\.\d+)?$")
+
+
+def _parse_length(raw: str) -> int | None:
+    """Parse a schedule length into integer metres.
+
+    Accepts integer or decimal values (e.g. ``"400"`` or ``"400.5"``). Returns
+    ``None`` when the value cannot be parsed so the caller can skip the row.
+    """
+    try:
+        return int(round(float(raw)))
+    except (TypeError, ValueError):
+        logger.warning("Skipping schedule row with unparseable length: %r", raw)
+        return None
 
 
 def ingest_tcs_schedule(
@@ -46,12 +62,14 @@ def ingest_tcs_schedule(
                 lines[i].isdigit()
                 and _CHAINAGE_LINE_RE.match(lines[i + 1])
                 and _CHAINAGE_LINE_RE.match(lines[i + 2])
-                and lines[i + 3].isdigit()
             ):
                 serial_no = int(lines[i])
                 ch_from_raw = lines[i + 1]
                 ch_to_raw = lines[i + 2]
-                length_m = int(lines[i + 3])
+                length_m = _parse_length(lines[i + 3])
+                if length_m is None:
+                    i += 1
+                    continue
                 code_raw = lines[i + 4]
                 desc_raw = lines[i + 5]
 
