@@ -118,13 +118,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<{ message: string; type: "success" | "warning" } | null>(null);
   const [registerTab, setRegisterTab] = useState<"schedule" | "boq">("schedule");
   const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
 
   const fetchObservations = async (projectId: string) => {
     const obs = await getObservations(projectId);
+    setObservations(obs);
     if (obs.length > 0) {
-      setObservations(obs);
       setSelectedObsId(obs[0].id);
     }
   };
@@ -151,15 +152,19 @@ export default function App() {
   const handleUpload = async (file: File) => {
     setUploading(true);
     setError(null);
+    setUploadStatus(null);
     try {
       const result = await uploadProjectPdf(PROJECT_ID, file);
       setUploading(false);
       if (result.warning) {
-        setError(result.warning);
+        setUploadStatus({ message: result.message, type: "warning" });
+      } else {
+        setUploadStatus({ message: result.message, type: "success" });
       }
       await loadAll();
     } catch (err) {
       setUploading(false);
+      setUploadStatus(null);
       setError(err instanceof Error ? err.message : "Upload failed.");
     }
   };
@@ -260,6 +265,23 @@ export default function App() {
             {error && (
               <span style={{ marginLeft: 10, fontSize: 12, color: "var(--crit)" }}>
                 <AlertTriangle size={12} /> {error}
+              </span>
+            )}
+            {uploadStatus && (
+              <span
+                style={{
+                  marginLeft: 10,
+                  fontSize: 12,
+                  color: uploadStatus.type === "success" ? "var(--adv)" : "var(--min)",
+                }}
+              >
+                <Info size={12} /> {uploadStatus.message}
+                <button
+                  onClick={() => setUploadStatus(null)}
+                  style={{ marginLeft: 6, background: "none", border: "none", cursor: "pointer", fontSize: 12 }}
+                >
+                  ✕
+                </button>
               </span>
             )}
           </div>

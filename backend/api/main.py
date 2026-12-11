@@ -138,6 +138,10 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
     temporary file (never trusting the client-supplied filename for path
     construction), ingested via ``ingest_tcs_schedule``, then the deterministic
     rule engine runs to refresh observations.
+
+    The document is always registered in the ``documents`` table even when the
+    PDF yields zero extractable schedule rows, so the user always sees proof of
+    the upload.
     """
     # Validate content type and extension.
     content_type = file.content_type or ""
@@ -151,10 +155,10 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
     tmp_path: str | None = None
     try:
         # Stream the upload into a temporary file, enforcing a size cap.
-        # Use the original filename (sanitized) so the document record shows
-        # the user's file name rather than a random temp name.
         safe_name = "".join(c for c in filename if c.isalnum() or c in ".-_") or "upload.pdf"
-        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False, dir="/tmp", prefix=safe_name + "-") as tmp:
+        with tempfile.NamedTemporaryFile(
+            suffix=".pdf", delete=False, dir="/tmp", prefix=safe_name + "-"
+        ) as tmp:
             tmp_path = tmp.name
             total = 0
             while True:
@@ -169,14 +173,21 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
                     )
                 tmp.write(chunk)
 
+        # Open the PDF to read page count before ingestion.
+        import pymupdf
+
+        with pymupdf.open(tmp_path) as pdf_doc:
+            page_count = len(pdf_doc)
+
         # Ingest the schedule into the project's register.
+        # ingest_tcs_schedule always inserts a document record (even with 0 rows).
         row_count = ingest_tcs_schedule(tmp_path, db, project_id=project_id)
 
-        # Fix the document name to show the user's original filename instead
-        # of the temp file name (ingest_tcs_schedule uses path.name).
+        # Rename the document record to show the user's original filename
+        # instead of the temp file name (ingest_tcs_schedule uses path.name).
         temp_prefix = safe_name + "-"
         for d in db.get_documents(project_id):
-            if d.name.startswith(temp_prefix):
+            if d.name.startswith(temp_prefix) and d.name != filename:
                 db.add_document(
                     Document(
                         id=d.id,
@@ -184,7 +195,7 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
                         name=filename,
                         type=d.type,
                         version=d.version,
-                        pages=d.pages,
+                        pages=page_count,
                         has_text_layer=d.has_text_layer,
                     )
                 )
@@ -195,12 +206,18 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
             db, project_id, raw_results, persist=True
         )
 
-        warning: str | None = None
-        if row_count == 0:
-            warning = (
-                "No schedule rows were extracted from the PDF. "
-                "The file may not match the TCS schedule format "
-                "(expected lines: serial_no, chainage_from, chainage_to, length, code, description)."
+        # Build a clear status message.
+        if row_count > 0:
+            message = (
+                f"Uploaded {filename}: {page_count} page(s), "
+                f"{row_count} schedule row(s) ingested, "
+                f"{len(observations)} observation(s) generated."
+            )
+        else:
+            message = (
+                f"Uploaded {filename}: {page_count} page(s), but 0 matching "
+                f"schedule/BOQ rows were found in this PDF. "
+                "The document is registered but no observations were generated."
             )
 
         return {
@@ -208,10 +225,12 @@ def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[st
             "file": filename,
             "content_type": content_type,
             "size_bytes": total,
+            "pages": page_count,
             "schedule_rows_ingested": row_count,
             "observation_count": len(observations),
             "dropped_count": len(dropped),
-            **({"warning": warning} if warning else {}),
+            "message": message,
+            "warning": None if row_count > 0 else message,
         }
     finally:
         if tmp_path and Path(tmp_path).exists():

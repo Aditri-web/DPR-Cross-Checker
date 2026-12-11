@@ -377,7 +377,7 @@ def test_upload_pdf_with_zero_rows_returns_warning() -> None:
     body = response.json()
     assert body["schedule_rows_ingested"] == 0
     assert "warning" in body
-    assert "No schedule rows" in body["warning"]
+    assert "0 matching" in body["warning"]
 
 
 def test_upload_non_pdf_rejected() -> None:
@@ -428,3 +428,66 @@ def test_upload_no_temp_file_leaks() -> None:
     # Filter out any pytest-related temp dirs that may have been created.
     new_pdf_tmp = [f for f in new_files if f.startswith("tmp")]
     assert not new_pdf_tmp, f"Temp files leaked: {new_pdf_tmp}"
+
+
+def test_upload_from_fresh_empty_db() -> None:
+    """End-to-end upload from a brand-new empty SQLite DB (fresh Render container).
+
+    Simulates a cold start on /tmp/dpr.db where no project data exists yet.
+    Verifies that documents, observations, and schedule rows are all created
+    under the exact project_id used for the upload.
+    """
+    import backend.api.main as main_module
+
+    fresh_db = RegisterDB(":memory:")
+    original_db = main_module.db
+    main_module.db = fresh_db
+
+    try:
+        client = TestClient(app)
+
+        # Build a minimal TCS-schedule-like PDF.
+        tmpdir = Path(tempfile.mkdtemp())
+        pdf_path = tmpdir / "schedule.pdf"
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text(
+            (72, 72),
+            "1\n120+000\n120+500\n400\nTCS-7A\n2-Lane with paved shoulder",
+        )
+        doc.save(str(pdf_path))
+        doc.close()
+
+        fresh_project_id = "fresh-proj-1"
+
+        with open(pdf_path, "rb") as f:
+            response = client.post(
+                f"/projects/{fresh_project_id}/upload",
+                files={"file": ("schedule.pdf", f, "application/pdf")},
+            )
+
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["project_id"] == fresh_project_id
+        assert body["schedule_rows_ingested"] >= 1
+        assert body["pages"] >= 1
+        assert "message" in body
+
+        # Documents reflect the uploaded file.
+        docs_resp = client.get(f"/projects/{fresh_project_id}/documents")
+        assert docs_resp.status_code == 200
+        doc_names = [d["name"] for d in docs_resp.json()]
+        assert "schedule.pdf" in doc_names, f"schedule.pdf not in {doc_names}"
+
+        # Observations are persisted and listable.
+        obs_resp = client.get(f"/projects/{fresh_project_id}/observations")
+        assert obs_resp.status_code == 200
+        assert len(obs_resp.json()) == body["observation_count"]
+
+        # Schedule rows are stored under the exact project_id.
+        rows_resp = client.get(f"/projects/{fresh_project_id}/register/schedule")
+        assert rows_resp.status_code == 200
+        assert len(rows_resp.json()) == body["schedule_rows_ingested"]
+    finally:
+        main_module.db = original_db
+        fresh_db.close()

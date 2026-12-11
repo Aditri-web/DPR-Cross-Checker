@@ -38,9 +38,11 @@ export async function uploadProjectPdf(
   file: string;
   content_type: string;
   size_bytes: number;
+  pages: number;
   schedule_rows_ingested: number;
   observation_count: number;
   dropped_count: number;
+  message: string;
   warning?: string;
 }> {
   const formData = new FormData();
@@ -55,15 +57,18 @@ export async function uploadProjectPdf(
     const detail = await res.json().catch(() => ({ detail: res.statusText }));
     throw new Error(`Upload failed: ${detail.detail ?? res.statusText}`);
   }
-  return res.json() as Promise<{
+  return (await res.json()) as {
     project_id: string;
     file: string;
     content_type: string;
     size_bytes: number;
+    pages: number;
     schedule_rows_ingested: number;
     observation_count: number;
     dropped_count: number;
-  }>;
+    message: string;
+    warning?: string;
+  };
 }
 
 export async function postDecision(
