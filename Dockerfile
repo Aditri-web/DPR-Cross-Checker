@@ -58,9 +58,12 @@ COPY --from=frontend /app/frontend/dist ./frontend/dist/
 # Ensure the data directory for SQLite exists.
 RUN mkdir -p /data
 
+# Entrypoint script creates the SQLite parent dir, then starts uvicorn.
+COPY docker-entrypoint.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+
 # Expose the application port.
 EXPOSE 8000
 
-# Startup: (re)create the SQLite parent directory, then bind uvicorn to
-# 0.0.0.0:${PORT}. Railway injects $PORT; falls back to 8000 locally.
-CMD sh -c "mkdir -p \"$(dirname \"${DPR_DB_PATH}\")\" && exec uvicorn backend.api.main:app --host 0.0.0.0 --port \"${PORT:-8000}\""
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["uvicorn", "backend.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
