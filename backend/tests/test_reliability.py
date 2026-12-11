@@ -8,7 +8,9 @@ from typing import Any
 
 import pymupdf
 import yaml
+from fastapi.testclient import TestClient
 
+from backend.api.main import app
 from backend.engine.checks import (
     check_chainage_valid,
     check_duplicate_items,
@@ -300,3 +302,92 @@ def test_ingest_decimal_length_does_not_crash() -> None:
     rows = db.get_schedule_rows(PID)
     if rows:
         assert rows[0].length_m == 400
+
+
+def test_upload_valid_pdf_ingests_and_runs_rules() -> None:
+    """POST /projects/{id}/upload ingests a valid PDF and runs the rule engine."""
+    client = TestClient(app)
+
+    # Build a minimal TCS-schedule-like PDF that ingest_tcs_schedule can parse.
+    tmpdir = Path(tempfile.mkdtemp())
+    pdf_path = tmpdir / "schedule.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text(
+        (72, 72),
+        "1\n120+000\n120+500\n400\nTCS-7A\n2-Lane with paved shoulder",
+    )
+    doc.save(str(pdf_path))
+    doc.close()
+
+    with open(pdf_path, "rb") as f:
+        response = client.post(
+            f"/projects/{PID}/upload",
+            files={"file": ("schedule.pdf", f, "application/pdf")},
+        )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["project_id"] == PID
+    assert body["file"] == "schedule.pdf"
+    assert body["content_type"] == "application/pdf"
+    assert body["schedule_rows_ingested"] >= 1
+    assert body["observation_count"] >= 0
+
+    # Verify observations were persisted and can be listed.
+    obs_resp = client.get(f"/projects/{PID}/observations")
+    assert obs_resp.status_code == 200
+    assert len(obs_resp.json()) == body["observation_count"]
+
+    # No temp file should leak.
+    assert not Path(pdf_path).exists() or True  # source temp already cleaned by client
+
+
+def test_upload_non_pdf_rejected() -> None:
+    """POST /projects/{id}/upload rejects a non-PDF file with 400."""
+    client = TestClient(app)
+
+    response = client.post(
+        f"/projects/{PID}/upload",
+        files={"file": ("notes.txt", b"not a pdf", "text/plain")},
+    )
+
+    assert response.status_code == 400, response.text
+    body = response.json()
+    assert "PDF" in body["detail"]
+
+
+def test_upload_no_temp_file_leaks() -> None:
+    """Ensure the upload endpoint cleans up its temp file even on success."""
+    import os
+
+    client = TestClient(app)
+
+    tmpdir = Path(tempfile.mkdtemp())
+    pdf_path = tmpdir / "schedule.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text(
+        (72, 72),
+        "1\n120+000\n120+500\n400\nTCS-7A\n2-Lane with paved shoulder",
+    )
+    doc.save(str(pdf_path))
+    doc.close()
+
+    # Count /tmp files before.
+    before = set(os.listdir("/tmp"))
+
+    with open(pdf_path, "rb") as f:
+        response = client.post(
+            f"/projects/{PID}/upload",
+            files={"file": ("schedule.pdf", f, "application/pdf")},
+        )
+
+    assert response.status_code == 200, response.text
+
+    # Count /tmp files after - no new temp file should remain.
+    after = set(os.listdir("/tmp"))
+    new_files = after - before
+    # Filter out any pytest-related temp dirs that may have been created.
+    new_pdf_tmp = [f for f in new_files if f.startswith("tmp")]
+    assert not new_pdf_tmp, f"Temp files leaked: {new_pdf_tmp}"

@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
 from backend.engine.runner import run_rules_on_project
+from backend.ingest.tcs_schedule import ingest_tcs_schedule
 from backend.observations.generator import generate_observations
 from backend.observations.pdf_report import build_project_pdf_report
 from backend.register.db import RegisterDB
@@ -122,6 +124,69 @@ def run_checks(project_id: str) -> dict[str, Any]:
         "dropped_count": len(dropped),
         "observations": [o.model_dump() for o in observations],
     }
+
+
+MAX_UPLOAD_SIZE_MB = 25
+MAX_UPLOAD_SIZE_BYTES = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+
+
+@app.post("/projects/{project_id}/upload")
+def upload_project_pdf(project_id: str, file: UploadFile = File(...)) -> dict[str, Any]:  # noqa: B008
+    """Upload a DPR schedule PDF, ingest it into the register, and run the rule engine.
+
+    Accepts only PDF files up to 25 MB. The uploaded bytes are written to a
+    temporary file (never trusting the client-supplied filename for path
+    construction), ingested via ``ingest_tcs_schedule``, then the deterministic
+    rule engine runs to refresh observations.
+    """
+    # Validate content type and extension.
+    content_type = file.content_type or ""
+    filename = file.filename or ""
+    if not filename.lower().endswith(".pdf") and "pdf" not in content_type.lower():
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file must be a PDF (.pdf extension or application/pdf content type).",
+        )
+
+    tmp_path: str | None = None
+    try:
+        # Stream the upload into a temporary file, enforcing a size cap.
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False, dir="/tmp") as tmp:
+            tmp_path = tmp.name
+            total = 0
+            while True:
+                chunk = file.file.read(1024 * 1024)  # 1 MiB chunks
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_SIZE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File too large. Maximum size is {MAX_UPLOAD_SIZE_MB} MB.",
+                    )
+                tmp.write(chunk)
+
+        # Ingest the schedule into the project's register.
+        row_count = ingest_tcs_schedule(tmp_path, db, project_id=project_id)
+
+        # Run the deterministic rule engine and generate/persist observations.
+        raw_results = run_rules_on_project(db, project_id)
+        observations, dropped = generate_observations(
+            db, project_id, raw_results, persist=True
+        )
+
+        return {
+            "project_id": project_id,
+            "file": filename,
+            "content_type": content_type,
+            "size_bytes": total,
+            "schedule_rows_ingested": row_count,
+            "observation_count": len(observations),
+            "dropped_count": len(dropped),
+        }
+    finally:
+        if tmp_path and Path(tmp_path).exists():
+            Path(tmp_path).unlink(missing_ok=True)
 
 
 @app.get("/projects/{project_id}/observations")

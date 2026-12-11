@@ -30,6 +30,41 @@ export async function runChecks(projectId: string): Promise<{ observation_count:
   return fetchJson(`/projects/${projectId}/run`, { method: "POST" });
 }
 
+export async function uploadProjectPdf(
+  projectId: string,
+  file: File,
+): Promise<{
+  project_id: string;
+  file: string;
+  content_type: string;
+  size_bytes: number;
+  schedule_rows_ingested: number;
+  observation_count: number;
+  dropped_count: number;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+  // Do NOT set a manual Content-Type header: the browser sets the multipart
+  // boundary automatically when FormData is used.
+  const res = await fetch(`${API_BASE}/projects/${projectId}/upload`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({ detail: res.statusText }));
+    throw new Error(`Upload failed: ${detail.detail ?? res.statusText}`);
+  }
+  return res.json() as Promise<{
+    project_id: string;
+    file: string;
+    content_type: string;
+    size_bytes: number;
+    schedule_rows_ingested: number;
+    observation_count: number;
+    dropped_count: number;
+  }>;
+}
+
 export async function postDecision(
   observationId: string,
   payload: {

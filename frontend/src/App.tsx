@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   Play,
   Table2,
+  Upload,
   XCircle,
 } from "lucide-react";
 import {
@@ -20,6 +21,7 @@ import {
   getScheduleRows,
   postDecision,
   runChecks,
+  uploadProjectPdf,
 } from "./api";
 import { BoqItem, DocumentItem, Observation, ScheduleRow, Severity } from "./types";
 
@@ -115,7 +117,9 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [registerTab, setRegisterTab] = useState<"schedule" | "boq">("schedule");
+  const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
 
   const fetchObservations = async (projectId: string) => {
     const obs = await getObservations(projectId);
@@ -142,6 +146,24 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleUpload = async (file: File) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const result = await uploadProjectPdf(PROJECT_ID, file);
+      setUploading(false);
+      setError(null);
+      await loadAll();
+    } catch (err) {
+      setUploading(false);
+      setError(err instanceof Error ? err.message : "Upload failed.");
+    }
+  };
+
+  const openFilePicker = () => {
+    fileInput?.click();
   };
 
   useEffect(() => {
@@ -251,6 +273,32 @@ export default function App() {
             >
               Export PDF Report
             </a>
+            <button
+              className="btn"
+              onClick={openFilePicker}
+              disabled={uploading || !backendOnline}
+              title="Upload a DPR schedule PDF"
+            >
+              {uploading ? (
+                <>
+                  <Upload size={14} style={{ animation: "spin 1s linear infinite" }} /> Uploading…
+                </>
+              ) : (
+                <>
+                  <Upload size={14} /> Upload PDF
+                </>
+              )}
+            </button>
+            <input
+              ref={setFileInput}
+              type="file"
+              accept=".pdf,application/pdf"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleUpload(file);
+              }}
+            />
             <button
               className="btn btn-primary"
               onClick={() => {
