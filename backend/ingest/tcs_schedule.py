@@ -26,7 +26,7 @@ def _parse_length(raw: str) -> int | None:
     ``None`` when the value cannot be parsed so the caller can skip the row.
     """
     try:
-        return int(round(float(raw)))
+        return round(float(raw))
     except (TypeError, ValueError):
         logger.warning("Skipping schedule row with unparseable length: %r", raw)
         return None

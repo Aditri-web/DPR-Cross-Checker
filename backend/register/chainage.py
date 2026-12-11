@@ -22,7 +22,7 @@ def parse_chainage_m(raw: str) -> int:
         raise ValueError(f"Unrecognised chainage format: {raw!r}")
     km = int(match.group(1))
     m_part = float(match.group(2))
-    return int(round(km * 1000 + m_part))
+    return round(km * 1000 + m_part)
 
 
 def format_chainage(metres: int) -> str:
