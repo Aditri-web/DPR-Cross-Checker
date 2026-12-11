@@ -6,4 +6,4 @@ DB_DIR="$(dirname "${DPR_DB_PATH:-/tmp/dpr.db}")"
 mkdir -p "$DB_DIR"
 
 # Start uvicorn; Render injects $PORT at runtime.
-exec uvicorn backend.api.main:app --host 0.0.0.0 --port "${PORT:-8000}" "$@"
+exec uvicorn backend.api.main:app --host 0.0.0.0 --port "${PORT:-8000}"
