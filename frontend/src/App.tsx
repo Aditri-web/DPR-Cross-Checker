@@ -113,26 +113,34 @@ export default function App() {
   const [rejectReason, setRejectReason] = useState<string>("not_an_issue");
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [backendOnline, setBackendOnline] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [registerTab, setRegisterTab] = useState<"schedule" | "boq">("schedule");
 
+  const fetchObservations = async (projectId: string) => {
+    const obs = await getObservations(projectId);
+    if (obs.length > 0) {
+      setObservations(obs);
+      setSelectedObsId(obs[0].id);
+    }
+  };
+
   const loadAll = async () => {
+    setLoading(true);
+    setError(null);
     try {
-      const [obs, docs, sch, boq] = await Promise.all([
-        getObservations(PROJECT_ID),
-        getDocuments(PROJECT_ID),
-        getScheduleRows(PROJECT_ID),
-        getBoqItems(PROJECT_ID),
+      await Promise.allSettled([
+        fetchObservations(PROJECT_ID),
+        getDocuments(PROJECT_ID).then(setDocuments),
+        getScheduleRows(PROJECT_ID).then(setScheduleRows),
+        getBoqItems(PROJECT_ID).then(setBoqItems),
       ]);
       setBackendOnline(true);
-      if (obs.length > 0) {
-        setObservations(obs);
-        setSelectedObsId(obs[0].id);
-      }
-      setDocuments(docs);
-      setScheduleRows(sch);
-      setBoqItems(boq);
-    } catch {
+    } catch (err) {
       setBackendOnline(false);
+      setError(err instanceof Error ? err.message : "Failed to load data from backend.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -219,8 +227,17 @@ export default function App() {
           <div>
             <strong>Project: {PROJECT_ID}</strong>
             <span style={{ marginLeft: 12, fontSize: 12, color: "var(--muted)" }}>
-              {backendOnline ? "Connected to FastAPI (localhost:8000)" : "Demo mode (start FastAPI on :8000 for live DB)"}
+              {loading
+                ? "Loading…"
+                : backendOnline
+                ? "Connected to FastAPI"
+                : "Demo mode (start FastAPI on :8000 for live DB)"}
             </span>
+            {error && (
+              <span style={{ marginLeft: 10, fontSize: 12, color: "var(--crit)" }}>
+                <AlertTriangle size={12} /> {error}
+              </span>
+            )}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={handleRunChecks} disabled={!backendOnline}>

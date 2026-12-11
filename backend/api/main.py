@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -153,7 +153,7 @@ def record_decision(observation_id: str, req: DecisionRequest) -> dict[str, Any]
         edited_summary=req.edited_summary,
         edited_action=req.edited_action,
         officer=req.officer,
-        timestamp=datetime.now(datetime.UTC).isoformat(),
+        timestamp=datetime.now(timezone.utc).isoformat(),
     )
     db.add_decision(decision)
     if req.action in status_map:
