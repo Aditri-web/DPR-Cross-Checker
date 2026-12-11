@@ -77,6 +77,21 @@ if FRONTEND_ASSETS.is_dir():
         raise HTTPException(status_code=404)
 
 
+@app.get("/version")
+def version() -> dict[str, str]:
+    """Report which commit this instance is running, for deploy verification.
+
+    Render injects RENDER_GIT_COMMIT at build time; values fall back to
+    "unknown" when running outside that platform (e.g. locally).
+    """
+    return {
+        "commit": os.environ.get("RENDER_GIT_COMMIT", "unknown"),
+        "branch": os.environ.get("RENDER_GIT_BRANCH", "unknown"),
+        "service": os.environ.get("RENDER_SERVICE_NAME", "local"),
+        "api_version": app.version,
+    }
+
+
 class DecisionRequest(BaseModel):
     action: Literal["accept", "reject", "edit", "comment"]
     reason: str = ""
