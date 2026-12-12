@@ -418,6 +418,7 @@ def _code_lengths_by_source(
         doc = documents.get(doc_id)
         label = f"{doc.name if doc else doc_id}" + (f" [{sheet}]" if sheet else "")
         out[code][label] = {
+            "document_id": doc_id,
             "length_m": round(length),
             "source_ref_id": chosen[0].source_ref_id,
         }
@@ -464,9 +465,10 @@ def check_code_length_mismatch(
     """The same TCS code has a different total length in two documents/sheets.
 
     Totals are only comparable between sources that cover the same stretch of
-    corridor. A source whose chainage extent is smaller than the full extent seen
-    covers only part of the project, so its per-code total is expected to be
-    shorter; that shortfall is reported by the coverage check instead.
+    corridor, and only across documents: two sheets of one workbook are a
+    roll-up of each other, so a sheet that covers part of the corridor will
+    never match the workbook summary and that shortfall is reported by the
+    coverage check instead.
     """
     tol = int(rule.params.get("tolerance_m", 5))
     extents = _source_extents(asset_mentions, documents)
@@ -485,6 +487,8 @@ def check_code_length_mismatch(
         items = list(sources.items())
         label_a, a = items[0]
         for label_b, b in items[1:]:
+            if a["document_id"] == b["document_id"]:
+                continue
             diff = abs(a["length_m"] - b["length_m"])
             if diff <= tol:
                 continue

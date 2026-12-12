@@ -185,6 +185,24 @@ def test_boq_arithmetic_duplicates_and_error_cells(tmpdir: Path) -> None:
     db.close()
 
 
+def test_workbook_sheets_alone_do_not_produce_per_code_lengths(tmpdir: Path) -> None:
+    """A workbook's own summary and detail sheets are not cross-document sources.
+
+    The estimate's TCS Schedule sheet covers only part of the corridor, so its
+    per-code totals cannot be compared with the workbook's own lane summary;
+    that shortfall belongs to the coverage check, not to a length mismatch.
+    """
+    db = RegisterDB(":memory:")
+    _cost_workbook(tmpdir / "cost.xlsx")
+    ingest_document(tmpdir / "cost.xlsx", db, project_id=PID, doc_id="doc-cost")
+
+    raw = run_rules_on_project(db, PID)
+    observations, _ = generate_observations(db, PID, raw, persist=False)
+
+    assert [o for o in observations if o.rule_id == "XDC-005"] == []
+    db.close()
+
+
 def test_blank_report_contributes_nothing_but_is_registered(tmpdir: Path) -> None:
     db = RegisterDB(":memory:")
     blank = tmpdir / "blank.pdf"
