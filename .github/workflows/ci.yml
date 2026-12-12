@@ -45,3 +45,26 @@ jobs:
       - name: Build frontend for production
         run: npm run build
         working-directory: frontend
+
+  runtime-import:
+    # Guards the container image: the app must start with the production
+    # requirements alone. A package imported by the code but missing from
+    # requirements.txt passes the test job (it is installed locally) and still
+    # crashes the deploy at startup, so it is checked separately here.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install production dependencies only
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Import the app exactly as the container does
+        run: python -c "import backend.api.main; print('runtime imports OK')"
